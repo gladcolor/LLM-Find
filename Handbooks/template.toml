@@ -39,7 +39,7 @@ def download_data():
     """
 
     # Send request to Overpass API
-    response = requests.get(overpass_url, params={'data': overpass_query})
+    response = requests.get(overpass_url, params={'data': overpass_query}, headers={'User-Agent': 'LLM-Find/1.0 (geospatial data retrieval agent; https://github.com/gladcolor/LLM-Find)'})  # Overpass rejects the default User-Agent (HTTP 406)
     response.raise_for_status()  # Automatically raises an error for bad status codes
 
     # Parse the JSON response

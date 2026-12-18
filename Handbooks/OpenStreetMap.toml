@@ -21,6 +21,7 @@ The reason of using `ox.geocode_to_gdf()' to get the osm_id is that this functio
 If you need to use a boundary to filter features in GeoPandas, this is the code: `gpd.sjoin(gdf, boundary, how='inner', op='within')`.
 If you need to download multiple administrative boundaries at the same level, e.g., states or provinces, DO NOT use OSMnx because it is slow. You can use Overpass API. Example code: `area['ISO3166-1'='US'][admin_level=2]->.us;(relation(area.us)['admin_level'='4'];);out geom;`. Overpass API is  quicker and simpler; you only need to carefully set up the administrative level.
 Only use OSMnx to obtain the place boundaries; do no use it to download networks or POIs as it is very slow! Instead, use Overpass Query (endpoint: https://overpass-api.de/api/interpreter).
+The Overpass API rejects requests sent with the default User-Agent of the Python `requests` package (HTTP 406 Not Acceptable). Always send a User-Agent header, e.g., `requests.get(overpass_url, params={'data': overpass_query}, headers={'User-Agent': 'LLM-Find/1.0 (geospatial data retrieval agent; https://github.com/gladcolor/LLM-Find)'})`.
 If using Overpass API, you need to output the geometry, i.e., using `out geom;` in the query. The geometry can be accessed by `returned_json['elements']['geometry']`; the geomtry is a list of points as `{'lat': 30.5, 'lon': 114.2}`.
 If you need to determine the requested area of some small cities or places, try not to use the 'admin_level' tag, because you may not know its admin_level correctly. E.g., `area[name=small_place]` is better than `relation[name=small_place][admin_level=6]`, level=6 may be wrong. DO NOT assume the admin_level which lower than 4.
 Use GeoPandas, rather than `osgeo` Python package, to create vectors.
@@ -71,7 +72,7 @@ def download_data():
     # if only request the boundary only, use `gdf = ox.geocode_to_gdf()` is the fastest way! You do not need to use Overpass and then parse the reply.
 
     # Send request to Overpass API
-    response = requests.get(overpass_url, params={'data': overpass_query})
+    response = requests.get(overpass_url, params={'data': overpass_query}, headers={'User-Agent': 'LLM-Find/1.0 (geospatial data retrieval agent; https://github.com/gladcolor/LLM-Find)'})  # Overpass rejects the default User-Agent (HTTP 406)
     response.raise_for_status()  # Automatically raises an error for bad status codes
     data = response.json()
 
