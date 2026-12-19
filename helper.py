@@ -1,4 +1,7 @@
 import re
+import ast
+import json
+import difflib
 import sys
 import traceback
 # import openai
@@ -172,6 +175,58 @@ def extract_content_from_LLM_reply(response):
     return content
 
 
+def longest_code_block(text):
+    """
+    Return the longest fenced code block in an LLM reply.
+    Replies sometimes put a short snippet (e.g., a header or a URL) in backticks before the program;
+    taking the first block then returns that snippet instead of the program.
+    """
+    blocks = re.findall(r"```[ \t]*(?:python|py)?[ \t]*\r?\n(.*?)```", text, re.DOTALL | re.IGNORECASE)
+    if not blocks:
+        python_code_match = re.search(r"```(?:python)?(.*?)```", text, re.DOTALL)
+        return python_code_match.group(1).strip() if python_code_match else ""
+    return max(blocks, key=len).strip()
+
+
+def parse_select_reply(LLM_reply_str, data_source_names):
+    """
+    Get the selected data source from the LLM reply of the source selection step.
+    The reply should be a Python dict, but some LLMs add text around it or give a slightly different source name.
+    """
+    names = list(data_source_names)
+    text = LLM_reply_str.strip()
+    selected = None
+    for m in reversed(list(re.finditer(r"\{.*?\}", text, re.DOTALL))):  # the last dict in the reply
+        for parse in (ast.literal_eval, json.loads):
+            try:
+                d = parse(m.group(0))
+            except Exception:
+                continue
+            if isinstance(d, dict) and 'Selected data source' in d:
+                selected = str(d['Selected data source']).strip()
+                break
+        if selected:
+            break
+    if selected is None:
+        m = re.search(r"Selected data source['\"]?\s*[:=]\s*['\"]?([^'\"\n}]+)", text)
+        if m:
+            selected = m.group(1).strip()
+    if selected is None:
+        found = [n for n in names if n != 'Unknown' and n in text]
+        if len(found) == 1:
+            return found[0]
+        raise ValueError(f"Cannot find the selected data source in the LLM reply: {text[:300]}")
+    if selected in names:
+        return selected
+    lower = {n.lower(): n for n in names}
+    if selected.lower() in lower:
+        return lower[selected.lower()]
+    close = difflib.get_close_matches(selected, names, n=1, cutoff=0.5)
+    if close:
+        return close[0]
+    raise ValueError(f"The selected data source '{selected}' is not in the data source list: {names}")
+
+
 def extract_code(response, verbose=False):
     '''
     Extract python code from reply
@@ -190,9 +245,7 @@ def extract_code(response, verbose=False):
 
     python_code = ""
     reply_content = extract_content_from_LLM_reply(response)
-    python_code_match = re.search(r"```(?:python)?(.*?)```", reply_content, re.DOTALL)
-    if python_code_match:
-        python_code = python_code_match.group(1).strip()
+    python_code = longest_code_block(reply_content)
 
     if verbose:
         print(python_code)
@@ -206,9 +259,7 @@ def extract_code_from_str(LLM_reply_str, verbose=False):
     '''
  
     python_code = ""
-    python_code_match = re.search(r"```(?:python)?(.*?)```", LLM_reply_str, re.DOTALL)
-    if python_code_match:
-        python_code = python_code_match.group(1).strip()
+    python_code = longest_code_block(LLM_reply_str)
 
     if verbose:
         print(python_code)
